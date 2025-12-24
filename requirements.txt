@@ -1,0 +1,21 @@
+# Network Automation and Compliance Auditing Platform
+# Python Dependencies
+
+# Network automation and device connection
+netmiko>=4.3.0
+paramiko>=3.4.0
+
+# Ansible integration
+ansible>=8.0.0
+ansible-core>=2.15.0
+
+# Cisco IOS collection for Ansible
+# Install via: ansible-galaxy collection install cisco.ios
+
+# Configuration file parsing
+PyYAML>=6.0.1
+
+# Additional useful libraries
+# textfsm>=1.1.3  # Optional: for advanced parsing
+# jinja2>=3.1.2    # Included with Ansible, useful for templating
+

@@ -1,0 +1,36 @@
+# Network Device Inventory
+# Configure your network devices here
+
+devices:
+  - name: router01
+    host: 192.168.1.1
+    device_type: cisco_ios
+    port: 22
+    timeout: 30
+    # Optional: enable secret password (or use NET_SECRET env var)
+    # secret: enable_password_here
+    
+  - name: switch01
+    host: 192.168.1.10
+    device_type: cisco_ios
+    port: 22
+    timeout: 30
+    
+  - name: switch02
+    host: 192.168.1.11
+    device_type: cisco_ios
+    port: 22
+    timeout: 30
+
+  # Example for different vendor (uncomment and modify as needed)
+  # - name: juniper01
+  #   host: 192.168.1.20
+  #   device_type: juniper_junos
+  #   port: 22
+  #   timeout: 30
+
+# Credentials are provided via environment variables or interactive prompt:
+#   export NET_USER=your_username
+#   export NET_PASS=your_password
+#   export NET_SECRET=enable_password  # Optional for devices requiring enable mode
+

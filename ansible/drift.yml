@@ -1,0 +1,125 @@
+---
+# Ansible Playbook: Configuration Drift Detection
+# Compares current running config against baseline
+
+- name: Configuration Drift Detection
+  hosts: cisco_devices
+  gather_facts: no
+  
+  vars:
+    baseline_dir: "../baseline"
+    output_dir: "../artifacts"
+    timestamp: "{{ ansible_date_time.iso8601_basic_short }}"
+  
+  tasks:
+    - name: Create output directory
+      delegate_to: localhost
+      file:
+        path: "{{ output_dir }}/{{ inventory_hostname }}"
+        state: directory
+        mode: '0755'
+      run_once: no
+    
+    - name: Get current running configuration
+      cisco.ios.ios_command:
+        commands:
+          - show running-config
+      register: current_config
+    
+    - name: Save current config to temp file
+      delegate_to: localhost
+      copy:
+        content: "{{ current_config.stdout[0] }}"
+        dest: "{{ output_dir }}/{{ inventory_hostname }}/current_config_temp.txt"
+    
+    - name: Check if baseline exists
+      delegate_to: localhost
+      stat:
+        path: "{{ baseline_dir }}/{{ inventory_hostname }}.txt"
+      register: baseline_stat
+    
+    - name: Compare with baseline if exists
+      delegate_to: localhost
+      shell: |
+        if [ -f "{{ baseline_dir }}/{{ inventory_hostname }}.txt" ]; then
+          diff -u "{{ baseline_dir }}/{{ inventory_hostname }}.txt" \
+                  "{{ output_dir }}/{{ inventory_hostname }}/current_config_temp.txt" \
+                  > "{{ output_dir }}/{{ inventory_hostname }}/drift_ansible.diff" || true
+          
+          if [ -s "{{ output_dir }}/{{ inventory_hostname }}/drift_ansible.diff" ]; then
+            echo "DRIFT_DETECTED"
+          else
+            echo "NO_DRIFT"
+          fi
+        else
+          echo "NO_BASELINE"
+        fi
+      register: drift_check
+      changed_when: false
+    
+    - name: Set drift status
+      set_fact:
+        drift_status: "{{ drift_check.stdout | trim }}"
+    
+    - name: Display drift status - No Baseline
+      debug:
+        msg: "⚠️  No baseline found for {{ inventory_hostname }}. Use --baseline-init to create one."
+      when: drift_status == "NO_BASELINE"
+    
+    - name: Display drift status - Drift Detected
+      debug:
+        msg: "⚠️  Configuration drift detected for {{ inventory_hostname }}!"
+      when: drift_status == "DRIFT_DETECTED"
+    
+    - name: Display drift status - No Drift
+      debug:
+        msg: "✓ No configuration drift for {{ inventory_hostname }}"
+      when: drift_status == "NO_DRIFT"
+    
+    - name: Generate drift report
+      delegate_to: localhost
+      copy:
+        content: |
+          Configuration Drift Report
+          ==========================
+          Device: {{ inventory_hostname }}
+          Timestamp: {{ ansible_date_time.iso8601 }}
+          Status: {{ drift_status }}
+          
+          {% if drift_status == "DRIFT_DETECTED" %}
+          Drift detected! See drift_ansible.diff for details.
+          {% elif drift_status == "NO_DRIFT" %}
+          No configuration drift detected.
+          {% else %}
+          No baseline available for comparison.
+          {% endif %}
+        dest: "{{ output_dir }}/{{ inventory_hostname }}/drift_report_{{ timestamp }}.txt"
+    
+    - name: Clean up temp file
+      delegate_to: localhost
+      file:
+        path: "{{ output_dir }}/{{ inventory_hostname }}/current_config_temp.txt"
+        state: absent
+
+- name: Generate summary drift report
+  hosts: localhost
+  gather_facts: yes
+  
+  vars:
+    output_dir: "../artifacts"
+  
+  tasks:
+    - name: Collect drift status from all devices
+      set_fact:
+        drift_summary: "{{ drift_summary | default([]) + [{'device': item, 'status': 'checked'}] }}"
+      loop: "{{ groups['cisco_devices'] }}"
+    
+    - name: Display summary
+      debug:
+        msg:
+          - "========================================"
+          - "Configuration Drift Detection Complete"
+          - "========================================"
+          - "Devices checked: {{ groups['cisco_devices'] | length }}"
+          - "Reports saved in: {{ output_dir }}/<device>/drift_ansible.diff"
+

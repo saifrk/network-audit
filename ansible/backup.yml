@@ -1,0 +1,87 @@
+---
+# Ansible Playbook: Network Device Configuration Backup
+# Backs up running configurations to timestamped files
+
+- name: Backup Network Device Configurations
+  hosts: cisco_devices
+  gather_facts: no
+  
+  vars:
+    backup_dir: "../backups"
+    timestamp: "{{ ansible_date_time.iso8601_basic_short }}"
+  
+  tasks:
+    - name: Create backup directory structure
+      delegate_to: localhost
+      file:
+        path: "{{ backup_dir }}/{{ inventory_hostname }}"
+        state: directory
+        mode: '0755'
+      run_once: no
+    
+    - name: Backup running configuration
+      cisco.ios.ios_config:
+        backup: yes
+        backup_options:
+          filename: "{{ inventory_hostname }}_{{ timestamp }}.cfg"
+          dir_path: "{{ backup_dir }}/{{ inventory_hostname }}"
+      register: backup_result
+    
+    - name: Get running configuration via command
+      cisco.ios.ios_command:
+        commands:
+          - show running-config
+      register: running_config
+    
+    - name: Save running config with timestamp
+      delegate_to: localhost
+      copy:
+        content: "{{ running_config.stdout[0] }}"
+        dest: "{{ backup_dir }}/{{ inventory_hostname }}/{{ inventory_hostname }}_{{ timestamp }}.txt"
+    
+    - name: Create latest symlink
+      delegate_to: localhost
+      file:
+        src: "{{ inventory_hostname }}_{{ timestamp }}.txt"
+        dest: "{{ backup_dir }}/{{ inventory_hostname }}/latest.txt"
+        state: link
+        force: yes
+    
+    - name: Display backup summary
+      debug:
+        msg:
+          - "✓ Backup completed for {{ inventory_hostname }}"
+          - "Location: {{ backup_dir }}/{{ inventory_hostname }}"
+          - "Timestamp: {{ timestamp }}"
+          - "Config size: {{ running_config.stdout[0] | length }} bytes"
+
+- name: Generate backup report
+  hosts: localhost
+  gather_facts: yes
+  
+  vars:
+    backup_dir: "../backups"
+    report_file: "{{ backup_dir }}/backup_report_{{ ansible_date_time.iso8601_basic_short }}.txt"
+  
+  tasks:
+    - name: Create backup report
+      copy:
+        content: |
+          ========================================
+          Network Configuration Backup Report
+          ========================================
+          Timestamp: {{ ansible_date_time.iso8601 }}
+          
+          Devices backed up:
+          {% for host in groups['cisco_devices'] %}
+          - {{ host }}
+          {% endfor %}
+          
+          Backup location: {{ backup_dir }}
+          ========================================
+        dest: "{{ report_file }}"
+    
+    - name: Display report location
+      debug:
+        msg: "Backup report saved to {{ report_file }}"
+

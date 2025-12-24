@@ -1,0 +1,90 @@
+---
+# Ansible Playbook: Network Device Validation
+# Runs show commands and saves outputs for validation
+
+- name: Validate Network Devices
+  hosts: cisco_devices
+  gather_facts: no
+  
+  vars:
+    output_dir: "../artifacts"
+    timestamp: "{{ ansible_date_time.iso8601_basic_short }}"
+  
+  tasks:
+    - name: Create output directory for device
+      delegate_to: localhost
+      file:
+        path: "{{ output_dir }}/{{ inventory_hostname }}"
+        state: directory
+        mode: '0755'
+      run_once: no
+    
+    - name: Gather device facts
+      cisco.ios.ios_facts:
+        gather_subset:
+          - all
+      register: device_facts
+    
+    - name: Save device facts to file
+      delegate_to: localhost
+      copy:
+        content: "{{ device_facts | to_nice_json }}"
+        dest: "{{ output_dir }}/{{ inventory_hostname }}/device_facts.json"
+    
+    - name: Run show version
+      cisco.ios.ios_command:
+        commands:
+          - show version
+      register: show_version
+    
+    - name: Save show version output
+      delegate_to: localhost
+      copy:
+        content: "{{ show_version.stdout[0] }}"
+        dest: "{{ output_dir }}/{{ inventory_hostname }}/show_version.txt"
+    
+    - name: Run show interfaces
+      cisco.ios.ios_command:
+        commands:
+          - show interfaces
+      register: show_interfaces
+    
+    - name: Save show interfaces output
+      delegate_to: localhost
+      copy:
+        content: "{{ show_interfaces.stdout[0] }}"
+        dest: "{{ output_dir }}/{{ inventory_hostname }}/show_interfaces.txt"
+    
+    - name: Run show ip interface brief
+      cisco.ios.ios_command:
+        commands:
+          - show ip interface brief
+      register: show_ip_int_brief
+    
+    - name: Save show ip interface brief output
+      delegate_to: localhost
+      copy:
+        content: "{{ show_ip_int_brief.stdout[0] }}"
+        dest: "{{ output_dir }}/{{ inventory_hostname }}/show_ip_int_brief.txt"
+    
+    - name: Run show running-config
+      cisco.ios.ios_command:
+        commands:
+          - show running-config
+      register: show_run
+    
+    - name: Save running config
+      delegate_to: localhost
+      copy:
+        content: "{{ show_run.stdout[0] }}"
+        dest: "{{ output_dir }}/{{ inventory_hostname }}/running_config_ansible.txt"
+    
+    - name: Display validation summary
+      debug:
+        msg: 
+          - "Device: {{ inventory_hostname }}"
+          - "IOS Version: {{ device_facts.ansible_facts.ansible_net_version }}"
+          - "Model: {{ device_facts.ansible_facts.ansible_net_model }}"
+          - "Hostname: {{ device_facts.ansible_facts.ansible_net_hostname }}"
+          - "Serial: {{ device_facts.ansible_facts.ansible_net_serialnum }}"
+
